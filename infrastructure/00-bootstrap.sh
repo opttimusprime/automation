@@ -36,20 +36,12 @@ echo "[INFO] Verifying AWS authentication..."
 
 AWS_ACCOUNT_ID=$(aws sts get-caller-identity \
     --query Account \
-    --output text)
+    --output text | tr -d '\r')
 
 echo "AWS Account : $AWS_ACCOUNT_ID"
 echo "AWS Region  : $AWS_REGION"
 echo "S3 Bucket   : $TF_STATE_BUCKET"
 echo "Lock Table  : $TF_LOCK_TABLE"
-
-# Confirm target AWS account
-read -r -p "Proceed with this AWS account? (yes/no): " CONFIRM
-
-if [[ "$CONFIRM" != "yes" ]]; then
-    echo "[INFO] Bootstrap cancelled"
-    exit 1
-fi
 
 # Step 3: Create S3 bucket
 echo "[INFO] Checking S3 bucket..."
@@ -98,7 +90,7 @@ BUCKET_REGION=$(aws s3api get-bucket-location \
     --bucket "$TF_STATE_BUCKET" \
     --expected-bucket-owner "$AWS_ACCOUNT_ID" \
     --query LocationConstraint \
-    --output text)
+    --output text | tr -d '\r')
 
 if [[ "$BUCKET_REGION" == "None" ]]; then
     BUCKET_REGION="us-east-1"
@@ -174,7 +166,7 @@ aws dynamodb wait table-exists \
 TABLE_STATUS=$(aws dynamodb describe-table \
     --table-name "$TF_LOCK_TABLE" \
     --query 'Table.TableStatus' \
-    --output text)
+    --output text | tr -d '\r')
 
 if [[ "$TABLE_STATUS" != "ACTIVE" ]]; then
     echo "[ERROR] DynamoDB table is not active"
@@ -185,12 +177,12 @@ fi
 KEY_SCHEMA=$(aws dynamodb describe-table \
     --table-name "$TF_LOCK_TABLE" \
     --query 'Table.KeySchema[].[AttributeName,KeyType]' \
-    --output text)
+    --output text | tr -d '\r')
 
 KEY_TYPE=$(aws dynamodb describe-table \
     --table-name "$TF_LOCK_TABLE" \
     --query "Table.AttributeDefinitions[?AttributeName=='LockID'].AttributeType" \
-    --output text)
+    --output text | tr -d '\r')
 
 if [[ "$KEY_SCHEMA" != $'LockID\tHASH' || "$KEY_TYPE" != "S" ]]; then
     echo "[ERROR] Invalid DynamoDB key schema"
@@ -204,4 +196,5 @@ echo "AWS Region  : $AWS_REGION"
 echo "S3 Bucket   : $TF_STATE_BUCKET"
 echo "Lock Table  : $TF_LOCK_TABLE"
 echo "Completed   : $(date)"
+echo "Log file    : $LOG_FILE"
 echo "=========================================="

@@ -44,18 +44,11 @@ echo "[INFO] Verifying AWS authentication..."
 
 AWS_ACCOUNT_ID=$(aws sts get-caller-identity \
     --query Account \
-    --output text)
+    --output text | tr -d '\r')
 
 echo "AWS Account : $AWS_ACCOUNT_ID"
 echo "S3 Bucket   : $TF_STATE_BUCKET"
 echo "Lock Table  : $TF_LOCK_TABLE"
-
-read -r -p "Proceed with this AWS account? (yes/no): " CONFIRM
-
-if [[ "$CONFIRM" != "yes" ]]; then
-    echo "[INFO] VPC automation cancelled"
-    exit 1
-fi
 
 # Step 3: Verify Terraform directory
 echo "[INFO] Checking VPC directory..."
@@ -86,7 +79,7 @@ TABLE_STATUS=$(aws dynamodb describe-table \
     --table-name "$TF_LOCK_TABLE" \
     --region "$AWS_REGION" \
     --query 'Table.TableStatus' \
-    --output text)
+    --output text | tr -d '\r')
 
 if [[ "$TABLE_STATUS" != "ACTIVE" ]]; then
     echo "[ERROR] DynamoDB table is not active"
@@ -115,28 +108,17 @@ echo "[INFO] Generating VPC execution plan..."
 
 PLAN_FILE="vpc-automation.tfplan"
 
+# Remove temporary plan when script exits
+trap 'rm -f "$PLAN_FILE"' EXIT
+
 terraform plan \
     -input=false \
     -lock-timeout=60s \
     -out="$PLAN_FILE"
 
-# Remove temporary plan when script exits
-trap 'rm -f "$PLAN_FILE"' EXIT
-
-# Step 8: Confirm Terraform apply
-echo "=========================================="
 echo "[SUCCESS] Terraform planning completed"
-echo "Review the Terraform plan before applying"
-echo "=========================================="
 
-read -r -p "Apply the Terraform plan? (yes/no): " APPLY_CONFIRM
-
-if [[ "$APPLY_CONFIRM" != "yes" ]]; then
-    echo "[INFO] Terraform apply skipped"
-    exit 0
-fi
-
-# Step 9: Apply Terraform plan
+# Step 8: Apply Terraform plan
 echo "[INFO] Provisioning VPC infrastructure..."
 
 terraform apply \
@@ -144,7 +126,7 @@ terraform apply \
     -lock-timeout=60s \
     "$PLAN_FILE"
 
-# Step 10: Display Terraform outputs
+# Step 9: Display Terraform outputs
 echo "[INFO] Displaying Terraform outputs..."
 
 terraform output
@@ -155,4 +137,5 @@ echo "AWS Account : $AWS_ACCOUNT_ID"
 echo "Environment : $ENVIRONMENT"
 echo "Region      : $AWS_REGION"
 echo "Completed   : $(date)"
+echo "Log file    : $LOG_FILE"
 echo "=========================================="
