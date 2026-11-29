@@ -1,0 +1,9 @@
+logs/
+*.log
+*.tfstate
+*.tfstate.*
+*.tfplan
+.terraform/
+.env
+*.pem
+*.key
