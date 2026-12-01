@@ -1,12 +1,22 @@
+# Sensitive configuration
+config/*.secrets.env
+
+# Backups and logs
+backups/
 logs/
-*.log
+
+# SSH keys
+keys/
+*.pem
+
+# Terraform generated files
+.terraform/
 *.tfstate
 *.tfstate.*
 *.tfplan
-.terraform/
-.env
-*.pem
-*.key
 
-# Sensitive environment configuration
-config/*.secrets.env
+# Kubernetes credentials
+.kube/
+
+# Environment files
+.env
