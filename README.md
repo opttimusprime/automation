@@ -40,7 +40,7 @@ Prepare the AWS account and Terraform remote backend required to provision the e
 6. Verify the configuration in `config/01-dev.env`.
 
    ```bash
-   TF_STATE_BUCKET="roboshop-tf-state-optimusprime"
+   TF_STATE_BUCKET="roboshop-tf-state-072128243585"
    TF_LOCK_TABLE="roboshop-tf-lock"
    AWS_REGION="ap-southeast-2"
    ```
@@ -76,7 +76,7 @@ Prepare the AWS account and Terraform remote backend required to provision the e
 | Parameter | Configuration |
 |---|---|
 | AWS region | ap-southeast-2 |
-| S3 bucket | roboshop-tf-state-optimusprime |
+| S3 bucket | roboshop-tf-state-072128243585 |
 | S3 versioning | Enabled |
 | S3 encryption | Enabled (SSE-S3) |
 | S3 public access | Blocked |
@@ -92,21 +92,21 @@ Verify S3 bucket versioning:
 
 ```bash
 aws s3api get-bucket-versioning \
-  --bucket roboshop-tf-state-optimusprime
+  --bucket roboshop-tf-state-072128243585
 ```
 
 Verify S3 public access blocking:
 
 ```bash
 aws s3api get-public-access-block \
-  --bucket roboshop-tf-state-optimusprime
+  --bucket roboshop-tf-state-072128243585
 ```
 
 Verify S3 encryption:
 
 ```bash
 aws s3api get-bucket-encryption \
-  --bucket roboshop-tf-state-optimusprime
+  --bucket roboshop-tf-state-072128243585
 ```
 
 Verify DynamoDB table:
@@ -351,7 +351,7 @@ roboshop/dev/bootstrap/k8s-workstation/terraform.tfstate
 | Parameter | Configuration |
 |---|---|
 | Backend | S3 |
-| S3 bucket | roboshop-tf-state-optimusprime |
+| S3 bucket | roboshop-tf-state-072128243585 |
 | DynamoDB table | roboshop-tf-lock |
 | Region | ap-southeast-2 |
 | Encryption | Enabled |
@@ -468,7 +468,7 @@ Verify workstation remote state:
 
 ```bash
 aws s3api head-object \
-  --bucket roboshop-tf-state-optimusprime \
+  --bucket roboshop-tf-state-072128243585 \
   --key roboshop/dev/bootstrap/k8s-workstation/terraform.tfstate \
   --region ap-southeast-2
 ```
