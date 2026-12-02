@@ -1,200 +1,170 @@
-
 #!/usr/bin/env bash
 
 set -Eeuo pipefail
 
-# Load environment configuration
+# ============================================================
+# TERRAFORM BACKEND BOOTSTRAP
+# ============================================================
+
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-source "${SCRIPT_DIR}/../config/01-dev.env"
 
-export AWS_REGION
-export AWS_DEFAULT_REGION="$AWS_REGION"
-export AWS_PAGER=""
+source "${SCRIPT_DIR}/../utils/04-common.sh"
 
-# Logging
-mkdir -p "$LOG_DIR"
-LOG_FILE="${LOG_DIR}/bootstrap-$(date +%Y%m%d-%H%M%S).log"
+init_common "11-bootstrap"
 
-exec > >(tee -a "$LOG_FILE") 2>&1
+require_commands aws
 
-trap 'echo "[ERROR] Bootstrap failed at line $LINENO"' ERR
+validate_aws_account
 
-echo "=========================================="
-echo " RoboShop AWS Bootstrap"
-echo "=========================================="
+# ============================================================
+# AWS CLI HELPER
+# ============================================================
 
-# Step 1: Verify AWS CLI
-echo "[INFO] Checking AWS CLI..."
+aws_cli() {
+    aws --profile "${AWS_PROFILE}" \
+        --region "${AWS_REGION}" "$@"
+}
 
-if ! command -v aws >/dev/null 2>&1; then
-    echo "[ERROR] AWS CLI is not installed"
-    exit 1
-fi
+# ============================================================
+# CREATE S3 BUCKET
+# ============================================================
 
-# Step 2: Retrieve AWS account ID
-echo "[INFO] Verifying AWS authentication..."
+log_info "Checking S3 bucket: ${TF_STATE_BUCKET}"
 
-AWS_ACCOUNT_ID=$(aws sts get-caller-identity \
-    --query Account \
-    --output text | tr -d '\r')
+if BUCKET_CHECK="$(aws_cli s3api head-bucket \
+    --bucket "${TF_STATE_BUCKET}" \
+    --expected-bucket-owner "${TARGET_AWS_ACCOUNT_ID}" 2>&1)"; then
 
-echo "AWS Account : $AWS_ACCOUNT_ID"
-echo "AWS Region  : $AWS_REGION"
-echo "S3 Bucket   : $TF_STATE_BUCKET"
-echo "Lock Table  : $TF_LOCK_TABLE"
+    log_info "S3 bucket already exists"
 
-# Step 3: Create S3 bucket
-echo "[INFO] Checking S3 bucket..."
+elif [[ "${BUCKET_CHECK}" == *"404"* ]]; then
 
-if BUCKET_RESULT=$(aws s3api head-bucket \
-    --bucket "$TF_STATE_BUCKET" \
-    --expected-bucket-owner "$AWS_ACCOUNT_ID" \
-    2>&1); then
+    log_info "Creating Terraform state bucket"
 
-    echo "[INFO] S3 bucket already exists"
+    if [[ "${AWS_REGION}" == "us-east-1" ]]; then
 
-elif [[ "$BUCKET_RESULT" == *"(404)"* || \
-        "$BUCKET_RESULT" == *"(NotFound)"* ]]; then
-
-    echo "[INFO] Creating S3 bucket..."
-
-    if [[ "$AWS_REGION" == "us-east-1" ]]; then
-
-        aws s3api create-bucket \
-            --bucket "$TF_STATE_BUCKET" \
-            --region "$AWS_REGION"
+        aws_cli s3api create-bucket \
+            --bucket "${TF_STATE_BUCKET}"
 
     else
 
-        aws s3api create-bucket \
-            --bucket "$TF_STATE_BUCKET" \
-            --region "$AWS_REGION" \
+        aws_cli s3api create-bucket \
+            --bucket "${TF_STATE_BUCKET}" \
             --create-bucket-configuration \
-            "LocationConstraint=$AWS_REGION"
+            "LocationConstraint=${AWS_REGION}"
 
     fi
 
 else
-    echo "[ERROR] Unable to access S3 bucket"
-    echo "$BUCKET_RESULT"
-    exit 1
+
+    die "Unable to access S3 bucket: ${BUCKET_CHECK}"
+
 fi
 
-# Verify bucket ownership
-aws s3api head-bucket \
-    --bucket "$TF_STATE_BUCKET" \
-    --expected-bucket-owner "$AWS_ACCOUNT_ID"
+aws_cli s3api wait bucket-exists \
+    --bucket "${TF_STATE_BUCKET}" \
+    --expected-bucket-owner "${TARGET_AWS_ACCOUNT_ID}"
 
 # Verify bucket region
-BUCKET_REGION=$(aws s3api get-bucket-location \
-    --bucket "$TF_STATE_BUCKET" \
-    --expected-bucket-owner "$AWS_ACCOUNT_ID" \
+
+BUCKET_REGION="$(aws_cli s3api get-bucket-location \
+    --bucket "${TF_STATE_BUCKET}" \
+    --expected-bucket-owner "${TARGET_AWS_ACCOUNT_ID}" \
     --query LocationConstraint \
-    --output text | tr -d '\r')
+    --output text)"
 
-if [[ "$BUCKET_REGION" == "None" ]]; then
-    BUCKET_REGION="us-east-1"
-fi
+[[ "${BUCKET_REGION}" == "None" ]] && BUCKET_REGION="us-east-1"
 
-if [[ "$BUCKET_REGION" != "$AWS_REGION" ]]; then
-    echo "[ERROR] S3 bucket region mismatch"
-    exit 1
-fi
+[[ "${BUCKET_REGION}" == "${AWS_REGION}" ]] \
+    || die "S3 bucket region mismatch"
 
-# Step 4: Block S3 public access
-echo "[INFO] Blocking S3 public access..."
+# ============================================================
+# CONFIGURE S3 SECURITY
+# ============================================================
 
-aws s3api put-public-access-block \
-    --bucket "$TF_STATE_BUCKET" \
-    --expected-bucket-owner "$AWS_ACCOUNT_ID" \
+log_info "Blocking S3 public access"
+
+aws_cli s3api put-public-access-block \
+    --bucket "${TF_STATE_BUCKET}" \
+    --expected-bucket-owner "${TARGET_AWS_ACCOUNT_ID}" \
     --public-access-block-configuration \
     "BlockPublicAcls=true,IgnorePublicAcls=true,BlockPublicPolicy=true,RestrictPublicBuckets=true"
 
-# Step 5: Enable S3 versioning
-echo "[INFO] Enabling S3 versioning..."
+log_info "Enabling S3 versioning"
 
-aws s3api put-bucket-versioning \
-    --bucket "$TF_STATE_BUCKET" \
-    --expected-bucket-owner "$AWS_ACCOUNT_ID" \
+aws_cli s3api put-bucket-versioning \
+    --bucket "${TF_STATE_BUCKET}" \
+    --expected-bucket-owner "${TARGET_AWS_ACCOUNT_ID}" \
     --versioning-configuration Status=Enabled
 
-# Step 6: Enable S3 encryption
-echo "[INFO] Enabling S3 encryption..."
+log_info "Enabling S3 encryption"
 
-aws s3api put-bucket-encryption \
-    --bucket "$TF_STATE_BUCKET" \
-    --expected-bucket-owner "$AWS_ACCOUNT_ID" \
+aws_cli s3api put-bucket-encryption \
+    --bucket "${TF_STATE_BUCKET}" \
+    --expected-bucket-owner "${TARGET_AWS_ACCOUNT_ID}" \
     --server-side-encryption-configuration \
     '{"Rules":[{"ApplyServerSideEncryptionByDefault":{"SSEAlgorithm":"AES256"}}]}'
 
-# Step 7: Create DynamoDB lock table
-echo "[INFO] Checking DynamoDB table..."
+log_success "Terraform state bucket ready"
 
-if TABLE_RESULT=$(aws dynamodb describe-table \
-    --table-name "$TF_LOCK_TABLE" \
-    --region "$AWS_REGION" \
-    2>&1); then
+# ============================================================
+# CREATE DYNAMODB LOCK TABLE
+# ============================================================
 
-    echo "[INFO] DynamoDB table already exists"
+log_info "Checking DynamoDB table: ${TF_LOCK_TABLE}"
 
-elif [[ "$TABLE_RESULT" == *"ResourceNotFoundException"* ]]; then
+if TABLE_CHECK="$(aws_cli dynamodb describe-table \
+    --table-name "${TF_LOCK_TABLE}" 2>&1)"; then
 
-    echo "[INFO] Creating DynamoDB table..."
+    log_info "DynamoDB table already exists"
 
-    aws dynamodb create-table \
-        --table-name "$TF_LOCK_TABLE" \
+elif [[ "${TABLE_CHECK}" == *"ResourceNotFoundException"* ]]; then
+
+    log_info "Creating DynamoDB lock table"
+
+    aws_cli dynamodb create-table \
+        --table-name "${TF_LOCK_TABLE}" \
         --attribute-definitions \
-        AttributeName=LockID,AttributeType=S \
+            AttributeName=LockID,AttributeType=S \
         --key-schema \
-        AttributeName=LockID,KeyType=HASH \
-        --billing-mode PAY_PER_REQUEST \
-        --region "$AWS_REGION"
+            AttributeName=LockID,KeyType=HASH \
+        --billing-mode PAY_PER_REQUEST
 
 else
-    echo "[ERROR] Unable to access DynamoDB table"
-    echo "$TABLE_RESULT"
-    exit 1
+
+    die "Unable to access DynamoDB table: ${TABLE_CHECK}"
+
 fi
 
-# Step 8: Wait for DynamoDB table
-echo "[INFO] Waiting for DynamoDB table..."
+aws_cli dynamodb wait table-exists \
+    --table-name "${TF_LOCK_TABLE}"
 
-aws dynamodb wait table-exists \
-    --table-name "$TF_LOCK_TABLE" \
-    --region "$AWS_REGION"
+KEY_SCHEMA="$(aws_cli dynamodb describe-table \
+    --table-name "${TF_LOCK_TABLE}" \
+    --query 'Table.KeySchema' \
+    --output text)"
 
-TABLE_STATUS=$(aws dynamodb describe-table \
-    --table-name "$TF_LOCK_TABLE" \
-    --query 'Table.TableStatus' \
-    --output text | tr -d '\r')
+KEY_TYPE="$(aws_cli dynamodb describe-table \
+    --table-name "${TF_LOCK_TABLE}" \
+    --query 'Table.AttributeDefinitions[?AttributeName==`LockID`].AttributeType | [0]' \
+    --output text)"
 
-if [[ "$TABLE_STATUS" != "ACTIVE" ]]; then
-    echo "[ERROR] DynamoDB table is not active"
-    exit 1
-fi
+[[ "${KEY_SCHEMA}" == $'LockID\tHASH' && "${KEY_TYPE}" == "S" ]] \
+    || die "Invalid DynamoDB lock table schema"
 
-# Verify DynamoDB key schema
-KEY_SCHEMA=$(aws dynamodb describe-table \
-    --table-name "$TF_LOCK_TABLE" \
-    --query 'Table.KeySchema[].[AttributeName,KeyType]' \
-    --output text | tr -d '\r')
+log_success "DynamoDB lock table ready"
 
-KEY_TYPE=$(aws dynamodb describe-table \
-    --table-name "$TF_LOCK_TABLE" \
-    --query "Table.AttributeDefinitions[?AttributeName=='LockID'].AttributeType" \
-    --output text | tr -d '\r')
+# ============================================================
+# SUMMARY
+# ============================================================
 
-if [[ "$KEY_SCHEMA" != $'LockID\tHASH' || "$KEY_TYPE" != "S" ]]; then
-    echo "[ERROR] Invalid DynamoDB key schema"
-    exit 1
-fi
+log_separator
 
-echo "=========================================="
-echo "[SUCCESS] AWS Bootstrap completed"
-echo "AWS Account : $AWS_ACCOUNT_ID"
-echo "AWS Region  : $AWS_REGION"
-echo "S3 Bucket   : $TF_STATE_BUCKET"
-echo "Lock Table  : $TF_LOCK_TABLE"
-echo "Completed   : $(date)"
-echo "Log file    : $LOG_FILE"
-echo "=========================================="
+log_success "Terraform backend bootstrap completed"
+
+log_info "AWS Account : ${TARGET_AWS_ACCOUNT_ID}"
+log_info "AWS Region  : ${AWS_REGION}"
+log_info "S3 Bucket   : ${TF_STATE_BUCKET}"
+log_info "Lock Table  : ${TF_LOCK_TABLE}"
+
+log_separator
