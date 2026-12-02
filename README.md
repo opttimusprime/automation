@@ -37,7 +37,7 @@ Prepare the AWS account and Terraform remote backend required to provision the e
    cd ~/app/optimusprime/automation
    ```
 
-6. Verify the configuration in `config/dev.env`.
+6. Verify the configuration in `config/01-dev.env`.
 
    ```bash
    TF_STATE_BUCKET="roboshop-tf-state-optimusprime"
@@ -48,16 +48,16 @@ Prepare the AWS account and Terraform remote backend required to provision the e
 7. Validate the bootstrap shell script.
 
    ```bash
-   bash -n infrastructure/00-bootstrap.sh
+   bash -n infrastructure/11-bootstrap.sh
    ```
 
 8. Execute the bootstrap shell script.
 
    ```bash
-   bash infrastructure/00-bootstrap.sh
+   bash infrastructure/11-bootstrap.sh
    ```
 
-### 2. Automated Activities — 00-bootstrap.sh
+### 2. Automated Activities — 11-bootstrap.sh
 
 - Verify AWS CLI installation.
 - Verify AWS authentication.
@@ -153,7 +153,7 @@ Automate the provisioning and management of RoboShop VPC and networking infrastr
 
 ### 2. Script Location
 
-`infrastructure/01-vpc.sh`
+`infrastructure/12-vpc.sh`
 
 ### 3. Prerequisites
 
@@ -162,7 +162,7 @@ Automate the provisioning and management of RoboShop VPC and networking infrastr
 - Stage 00 AWS Bootstrap completed.
 - Terraform repository available locally.
 - Backend configuration available in `backend.hcl`.
-- Environment configuration available in `config/dev.env`.
+- Environment configuration available in `config/01-dev.env`.
 
 ### 4. Infrastructure Components
 
@@ -196,7 +196,7 @@ Automate the provisioning and management of RoboShop VPC and networking infrastr
 From the automation repository root:
 
 ```bash
-bash infrastructure/01-vpc.sh
+bash infrastructure/12-vpc.sh
 ```
 
 Verify the AWS account ID and review the Terraform plan before approving the apply operation.
@@ -241,7 +241,7 @@ The workstation acts as a centralized administration machine for managing AWS in
 
 ### 2. Script Location
 
-`infrastructure/02-k8s-workstation.sh`
+`infrastructure/13-k8s-workstation.sh`
 
 Terraform working directory:
 
@@ -259,7 +259,7 @@ terraform-eks/envs/dev/bootstrap/k8s-workstation/
 - DynamoDB locking table available and active.
 - VPC Terraform remote state available.
 - Terraform repository available locally.
-- Environment configuration available in `config/dev.env`.
+- Environment configuration available in `config/01-dev.env`.
 - EC2 key pair available in the target AWS account and region.
 
 Required EC2 key pair:
@@ -436,19 +436,19 @@ cd ~/app/optimusprime/automation
 Validate the shell script:
 
 ```bash
-bash -n infrastructure/02-k8s-workstation.sh
+bash -n infrastructure/13-k8s-workstation.sh
 ```
 
 Verify the script file:
 
 ```bash
-ls -lh infrastructure/02-k8s-workstation.sh
+ls -lh infrastructure/13-k8s-workstation.sh
 ```
 
 Execute the workstation automation script when ready to provision infrastructure:
 
 ```bash
-bash infrastructure/02-k8s-workstation.sh
+bash infrastructure/13-k8s-workstation.sh
 ```
 
 The script automatically performs all prerequisite checks and Terraform provisioning activities without manual intervention.
