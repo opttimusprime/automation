@@ -1,7 +1,7 @@
 # RoboShop — Master Automation Execution Guide
 
 **Environment:** dev  
-**AWS Region:** us-east-1  
+**AWS Region:** ap-southeast-2
 **Automation Language:** Bash Shell Scripting  
 **Infrastructure Provisioning:** Terraform
 
@@ -42,7 +42,7 @@ Prepare the AWS account and Terraform remote backend required to provision the e
    ```bash
    TF_STATE_BUCKET="roboshop-tf-state-optimusprime"
    TF_LOCK_TABLE="roboshop-tf-lock"
-   AWS_REGION="us-east-1"
+   AWS_REGION="ap-southeast-2"
    ```
 
 7. Validate the bootstrap shell script.
@@ -75,7 +75,7 @@ Prepare the AWS account and Terraform remote backend required to provision the e
 
 | Parameter | Configuration |
 |---|---|
-| AWS region | us-east-1 |
+| AWS region | ap-southeast-2 |
 | S3 bucket | roboshop-tf-state-optimusprime |
 | S3 versioning | Enabled |
 | S3 encryption | Enabled (SSE-S3) |
@@ -114,7 +114,7 @@ Verify DynamoDB table:
 ```bash
 aws dynamodb describe-table \
   --table-name roboshop-tf-lock \
-  --region us-east-1
+  --region ap-southeast-2
 ```
 
 ### 5. Important Considerations
@@ -273,7 +273,7 @@ Verify the key pair:
 ```bash
 aws ec2 describe-key-pairs \
   --key-names roboshop-dev-bastion-keypair \
-  --region us-east-1
+  --region ap-southeast-2
 ```
 
 If the key pair does not exist, create or import it before executing the workstation automation script.
@@ -297,7 +297,7 @@ If the key pair does not exist, create or import it before executing the worksta
 |---|---|
 | Project | roboshop |
 | Environment | dev |
-| AWS region | us-east-1 |
+| AWS region | ap-southeast-2 |
 | Operating system | Amazon Linux 2023 |
 | Architecture | x86_64 |
 | Instance type | c7i-flex.large |
@@ -353,7 +353,7 @@ roboshop/dev/bootstrap/k8s-workstation/terraform.tfstate
 | Backend | S3 |
 | S3 bucket | roboshop-tf-state-optimusprime |
 | DynamoDB table | roboshop-tf-lock |
-| Region | us-east-1 |
+| Region | ap-southeast-2 |
 | Encryption | Enabled |
 
 ### 8. Automation Workflow
@@ -470,7 +470,7 @@ Verify workstation remote state:
 aws s3api head-object \
   --bucket roboshop-tf-state-optimusprime \
   --key roboshop/dev/bootstrap/k8s-workstation/terraform.tfstate \
-  --region us-east-1
+  --region ap-southeast-2
 ```
 
 Navigate to the Terraform working directory:
@@ -497,7 +497,7 @@ Verify EC2 instance status:
 aws ec2 describe-instance-status \
   --instance-ids "$(terraform output -raw k8s_workstation_instance_id)" \
   --include-all-instances \
-  --region us-east-1
+  --region ap-southeast-2
 ```
 
 Connect to the workstation:
