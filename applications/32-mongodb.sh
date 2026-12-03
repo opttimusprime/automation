@@ -1,51 +1,90 @@
+
 #!/usr/bin/env bash
 
 set -Eeuo pipefail
 
 # ============================================================
-# MONGODB APPLICATION DEPLOYMENT
+# MONGODB DEPLOYMENT THROUGH GITHUB AND JENKINS CI/CD
 # ============================================================
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
-source "${SCRIPT_DIR}/../utils/04-common.sh"
-source "${SCRIPT_DIR}/../utils/06-kubernetes.sh"
-
-init_common "32-mongodb"
-
-require_commands aws kubectl helm
-
-validate_aws_account
-
-: "${EKS_CLUSTER_NAME:?Configure EKS_CLUSTER_NAME}"
-
-configure_kubeconfig "${EKS_CLUSTER_NAME}"
+WORKSPACE_ROOT="$(cd "${SCRIPT_DIR}/../.." && pwd)"
 
 COMPONENT="mongodb"
 
-NAMESPACE="mongodb"
+REPO_DIR="${WORKSPACE_ROOT}/${COMPONENT}"
 
-CHART_DIR="${WORKSPACE_ROOT}/${COMPONENT}/helm"
+SOURCE_BRANCH="feature-01"
 
-VALUES_FILE="${CHART_DIR}/values-dev.yaml"
+TARGET_BRANCH="develop"
 
-require_directory "${CHART_DIR}"
+TIMESTAMP="$(date '+%Y-%m-%d %H:%M:%S %Z')"
 
-require_file "${VALUES_FILE}"
+COMMIT_MESSAGE="Trigger MongoDB DEV deployment - ${TIMESTAMP}"
 
-log_info "Starting MongoDB deployment"
+# ============================================================
+# CHECK REQUIRED COMMANDS
+# ============================================================
 
-helm_deploy "${COMPONENT}" \
-    "${CHART_DIR}" \
-    "${NAMESPACE}" \
-    -f "${VALUES_FILE}"
+command -v git >/dev/null
+command -v gh >/dev/null
 
-log_info "Checking MongoDB resources"
+gh auth status
 
-kubectl get pods -n "${NAMESPACE}"
+# ============================================================
+# PREPARE MONGODB REPOSITORY
+# ============================================================
 
-kubectl get svc -n "${NAMESPACE}"
+cd "${REPO_DIR}"
 
-kubectl get pvc -n "${NAMESPACE}"
+if [[ -n "$(git status --porcelain)" ]]; then
+    echo "ERROR: Repository contains uncommitted changes"
+    exit 1
+fi
 
-log_success "MongoDB deployment completed"
+git switch "${SOURCE_BRANCH}"
+
+git pull --ff-only origin "${SOURCE_BRANCH}"
+
+# ============================================================
+# UPDATE README
+# ============================================================
+
+echo "Updating README.md"
+
+printf '\n- DEV deployment requested: %s\n' \
+    "${TIMESTAMP}" >> README.md
+
+# ============================================================
+# COMMIT AND PUSH
+# ============================================================
+
+git add README.md
+
+git commit -m "${COMMIT_MESSAGE}"
+
+git push origin "${SOURCE_BRANCH}"
+
+# ============================================================
+# CREATE PULL REQUEST
+# ============================================================
+
+gh pr create \
+    --base "${TARGET_BRANCH}" \
+    --head "${SOURCE_BRANCH}" \
+    --title "${COMMIT_MESSAGE}" \
+    --body "Trigger MongoDB deployment to DEV EKS through Jenkins CI/CD."
+
+# ============================================================
+# COMPLETION
+# ============================================================
+
+echo "============================================="
+echo "MongoDB README updated successfully"
+echo "Changes committed and pushed"
+echo "Pull request created successfully"
+echo "Source branch: ${SOURCE_BRANCH}"
+echo "Target branch: ${TARGET_BRANCH}"
+echo "Merge the PR to initiate Jenkins CI/CD"
+echo "============================================="
