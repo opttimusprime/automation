@@ -25,7 +25,7 @@ echo "Checking backup archive structure"
 
 tar -tzf "${BACKUP_FILE}" | sed -n '1,15p'
 
-echo "Expected archive structure: var/lib/jenkins/"
+echo "Expected archive structure: jenkins/"
 
 read -r -p "Type RESTORE to continue: " confirmation
 
@@ -46,7 +46,7 @@ fi
 
 echo "Restoring Jenkins backup"
 
-sudo tar -xzf "${BACKUP_FILE}" -C /
+sudo tar -xzf "${BACKUP_FILE}" -C /var/lib
 
 echo "Configuring Jenkins ownership"
 
