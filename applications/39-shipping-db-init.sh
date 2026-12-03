@@ -23,11 +23,19 @@ configure_kubeconfig "${EKS_CLUSTER_NAME}"
 
 NAMESPACE="mysql"
 
+SA_FILE="${WORKSPACE_ROOT}/shipping/db-init/serviceaccount.yaml"
 JOB_FILE="${WORKSPACE_ROOT}/shipping/db-init/job.yaml"
 
+require_file "${SA_FILE}"
 require_file "${JOB_FILE}"
 
 ensure_namespace "${NAMESPACE}"
+
+log_info "Configuring Shipping database initialization service account"
+
+kubernetes_apply "${SA_FILE}" -n "${NAMESPACE}"
+
+log_success "Shipping database initialization service account configured"
 
 log_info "Starting Shipping database initialization"
 
