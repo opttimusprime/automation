@@ -21,7 +21,7 @@ validate_aws_account
 
 configure_kubeconfig "${EKS_CLUSTER_NAME}"
 
-NAMESPACE="shipping"
+NAMESPACE="mysql"
 
 JOB_FILE="${WORKSPACE_ROOT}/shipping/db-init/job.yaml"
 
