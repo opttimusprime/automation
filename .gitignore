@@ -1,6 +1,3 @@
-# Sensitive configuration
-config/*.secrets.env
-
 # Backups and logs
 backups/
 logs/
