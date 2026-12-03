@@ -1,6 +1,5 @@
 cd ~/app/optimusprime/automation
 
-cat > infrastructure/15-jenkins.sh <<'EOF'
 #!/usr/bin/env bash
 
 set -Eeuo pipefail
@@ -23,4 +22,3 @@ log_info "Starting Jenkins infrastructure deployment"
 terraform_deploy "${JENKINS_DIR}"
 
 log_success "Jenkins infrastructure deployment completed"
-EOF

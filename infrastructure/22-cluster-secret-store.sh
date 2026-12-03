@@ -2,10 +2,6 @@
 
 set -Eeuo pipefail
 
-# ============================================================
-# CLUSTER SECRET STORE DEPLOYMENT
-# ============================================================
-
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
 source "${SCRIPT_DIR}/../utils/04-common.sh"
@@ -15,12 +11,12 @@ init_common "22-cluster-secret-store"
 
 validate_aws_account
 
-CLUSTER_SECRET_STORE_DIR="${TERRAFORM_ENV_ROOT}/platform/security/cluster-secret-store"
+COMPONENT_DIR="${TERRAFORM_ENV_ROOT}/platform/security/cluster-secret-store"
 
-require_directory "${CLUSTER_SECRET_STORE_DIR}"
+require_directory "${COMPONENT_DIR}"
 
-log_info "Starting ClusterSecretStore deployment"
+log_info "Starting 22-cluster-secret-store deployment"
 
-terraform_deploy "${CLUSTER_SECRET_STORE_DIR}"
+terraform_deploy "${COMPONENT_DIR}"
 
-log_success "ClusterSecretStore deployment completed"
+log_success "22-cluster-secret-store deployment completed"

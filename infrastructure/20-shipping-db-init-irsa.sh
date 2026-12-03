@@ -2,10 +2,6 @@
 
 set -Eeuo pipefail
 
-# ============================================================
-# SHIPPING DATABASE INITIALIZATION IRSA DEPLOYMENT
-# ============================================================
-
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
 source "${SCRIPT_DIR}/../utils/04-common.sh"
@@ -15,14 +11,12 @@ init_common "20-shipping-db-init-irsa"
 
 validate_aws_account
 
-IRSA_DIR="${TERRAFORM_ENV_ROOT}/platform/security/irsa/shipping-db-init"
+COMPONENT_DIR="${TERRAFORM_ENV_ROOT}/platform/security/irsa/shipping-db-init"
 
-require_directory "${IRSA_DIR}"
+require_directory "${COMPONENT_DIR}"
 
-log_info "Starting Shipping DB Init IRSA deployment"
+log_info "Starting 20-shipping-db-init-irsa deployment"
 
-terraform_deploy "${IRSA_DIR}"
+terraform_deploy "${COMPONENT_DIR}"
 
-log_success "Shipping DB Init IRSA deployment completed"
-
-terraform -chdir="${IRSA_DIR}" output
+log_success "20-shipping-db-init-irsa deployment completed"

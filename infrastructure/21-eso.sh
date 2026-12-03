@@ -2,10 +2,6 @@
 
 set -Eeuo pipefail
 
-# ============================================================
-# EXTERNAL SECRETS OPERATOR DEPLOYMENT
-# ============================================================
-
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
 source "${SCRIPT_DIR}/../utils/04-common.sh"
@@ -15,12 +11,12 @@ init_common "21-eso"
 
 validate_aws_account
 
-ESO_DIR="${TERRAFORM_ENV_ROOT}/platform/security/eso"
+COMPONENT_DIR="${TERRAFORM_ENV_ROOT}/platform/security/eso"
 
-require_directory "${ESO_DIR}"
+require_directory "${COMPONENT_DIR}"
 
-log_info "Starting External Secrets Operator deployment"
+log_info "Starting 21-eso deployment"
 
-terraform_deploy "${ESO_DIR}"
+terraform_deploy "${COMPONENT_DIR}"
 
-log_success "External Secrets Operator deployment completed"
+log_success "21-eso deployment completed"
