@@ -1,51 +1,22 @@
+
 #!/usr/bin/env bash
 
 set -Eeuo pipefail
 
 # ============================================================
-# REDIS APPLICATION DEPLOYMENT
+# TRIGGER REDIS JENKINS CI PIPELINE
 # ============================================================
 
-SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+source "${HOME}/.roboshop/jenkins.env"
 
-source "${SCRIPT_DIR}/../utils/04-common.sh"
-source "${SCRIPT_DIR}/../utils/06-kubernetes.sh"
+JOB_NAME="rs-redis-ci"
 
-init_common "33-redis"
+echo "Triggering Jenkins job: ${JOB_NAME}"
 
-require_commands aws kubectl helm
+curl --fail --silent --show-error \
+    --connect-timeout 10 \
+    --user "${JENKINS_USER}:${JENKINS_API_TOKEN}" \
+    --request POST \
+    "${JENKINS_URL}/job/${JOB_NAME}/build"
 
-validate_aws_account
-
-: "${EKS_CLUSTER_NAME:?Configure EKS_CLUSTER_NAME}"
-
-configure_kubeconfig "${EKS_CLUSTER_NAME}"
-
-COMPONENT="redis"
-
-NAMESPACE="redis"
-
-CHART_DIR="${WORKSPACE_ROOT}/${COMPONENT}/helm"
-
-VALUES_FILE="${CHART_DIR}/values-dev.yaml"
-
-require_directory "${CHART_DIR}"
-
-require_file "${VALUES_FILE}"
-
-log_info "Starting Redis deployment"
-
-helm_deploy "${COMPONENT}" \
-    "${CHART_DIR}" \
-    "${NAMESPACE}" \
-    -f "${VALUES_FILE}"
-
-log_info "Checking Redis resources"
-
-kubectl get pods -n "${NAMESPACE}"
-
-kubectl get svc -n "${NAMESPACE}"
-
-kubectl get pvc -n "${NAMESPACE}"
-
-log_success "Redis deployment completed"
+echo "Redis CI build request submitted successfully"

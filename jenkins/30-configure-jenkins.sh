@@ -1,51 +1,91 @@
+
 #!/usr/bin/env bash
 
 set -Eeuo pipefail
 
 # ============================================================
-# JENKINS SERVICE CONFIGURATION
+# JENKINS SERVICE AND API CONFIGURATION
 # ============================================================
 
-JENKINS_HOME="/var/lib/jenkins"
+MODE="${1:-jenkins}"
 
-echo "Checking Jenkins installation"
+case "${MODE}" in
 
-command -v java >/dev/null || {
-    echo "ERROR: Java is not installed"
-    exit 1
-}
+    jenkins)
 
-[[ -d "${JENKINS_HOME}" ]] || {
-    echo "ERROR: Jenkins home directory not found"
-    exit 1
-}
+        JENKINS_HOME="/var/lib/jenkins"
 
-echo "Checking Java version"
+        echo "Checking Jenkins installation"
 
-java -version
+        command -v java >/dev/null
 
-echo "Stopping Jenkins service"
+        java -version
 
-sudo systemctl stop jenkins
+        echo "Configuring Jenkins service"
 
-echo "Configuring Jenkins directory ownership"
+        sudo systemctl stop jenkins
 
-sudo chown -R jenkins:jenkins "${JENKINS_HOME}"
+        sudo chown -R jenkins:jenkins "${JENKINS_HOME}"
 
-echo "Reloading systemd configuration"
+        sudo systemctl daemon-reload
 
-sudo systemctl daemon-reload
+        sudo systemctl enable jenkins
 
-echo "Enabling Jenkins service"
+        sudo systemctl start jenkins
 
-sudo systemctl enable jenkins
+        sudo systemctl is-active jenkins
 
-echo "Starting Jenkins service"
+        echo "Jenkins service configuration completed"
 
-sudo systemctl start jenkins
+        ;;
 
-echo "Checking Jenkins service status"
+    bastion)
 
-sudo systemctl is-active jenkins
+        JENKINS_URL="http://10.10.1.27:8080"
 
-echo "Jenkins service configuration completed successfully"
+        CONFIG_DIR="${HOME}/.roboshop"
+
+        CONFIG_FILE="${CONFIG_DIR}/jenkins.env"
+
+        read -r -p "Jenkins username: " JENKINS_USER
+
+        read -r -s -p "Jenkins API token: " JENKINS_API_TOKEN
+
+        echo
+
+        echo "Validating Jenkins API credentials"
+
+        curl --fail --silent --show-error \
+            --connect-timeout 10 \
+            --user "${JENKINS_USER}:${JENKINS_API_TOKEN}" \
+            "${JENKINS_URL}/whoAmI/api/json"
+
+        echo
+
+        umask 077
+
+        mkdir -p "${CONFIG_DIR}"
+
+        chmod 700 "${CONFIG_DIR}"
+
+        {
+            printf 'export JENKINS_URL=%q\n' "${JENKINS_URL}"
+            printf 'export JENKINS_USER=%q\n' "${JENKINS_USER}"
+            printf 'export JENKINS_API_TOKEN=%q\n' "${JENKINS_API_TOKEN}"
+        } > "${CONFIG_FILE}"
+
+        chmod 600 "${CONFIG_FILE}"
+
+        echo "Jenkins API credentials configured successfully"
+
+        ;;
+
+    *)
+
+        echo "Usage: $0 [jenkins|bastion]"
+
+        exit 1
+
+        ;;
+
+esac
