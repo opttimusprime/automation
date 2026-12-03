@@ -22,37 +22,37 @@ validate_aws_account
 configure_kubeconfig "${EKS_CLUSTER_NAME}"
 
 COMPONENTS=(
-    mongodb
-    redis
-    mysql
-    rabbitmq
-    catalogue
-    user
-    cart
-    shipping
-    payment
-    frontend
+	mongodb
+	redis
+	mysql
+	rabbitmq
+	catalogue
+	user
+	cart
+	shipping
+	payment
+	frontend
 )
 
 for component in "${COMPONENTS[@]}"; do
 
-    log_separator
+	log_separator
 
-    log_info "Validating ${component}"
+	log_info "Validating ${component}"
 
-    kubectl get pods -n "${component}"
+	kubectl get pods -n "${component}"
 
-    kubectl wait \
-        --for=condition=Ready \
-        pods --all \
-        -n "${component}" \
-        --timeout=300s
+	kubectl wait \
+		--for=condition=Ready \
+		pods --field-selector=status.phase!=Succeeded \
+		-n "${component}" \
+		--timeout=300s
 
-    kubectl get svc -n "${component}"
+	kubectl get svc -n "${component}"
 
-    helm status "${component}" -n "${component}"
+	helm status "${component}" -n "${component}"
 
-    log_success "${component} validation completed"
+	log_success "${component} validation completed"
 
 done
 
