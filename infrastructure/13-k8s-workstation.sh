@@ -17,7 +17,7 @@ require_commands aws terraform
 
 validate_aws_account
 
-require_file "${BASTION_PUBLIC_KEY_FILE}"
+require_file "${BASTION_PUBLIC_KEY}"
 
 log_info "Checking Bastion key pair: ${BASTION_KEY_NAME}"
 
@@ -34,7 +34,7 @@ elif [[ "${KEY_CHECK}" == *"InvalidKeyPair.NotFound"* ]]; then
 
     aws ec2 import-key-pair \
         --key-name "${BASTION_KEY_NAME}" \
-        --public-key-material "fileb://${BASTION_PUBLIC_KEY_FILE}" \
+        --public-key-material "fileb://$(cygpath -m "${BASTION_PUBLIC_KEY}")" \
         --profile "${AWS_PROFILE}" \
         --region "${AWS_REGION}" \
         || die "Bastion key pair import failed"
