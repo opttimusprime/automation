@@ -9,7 +9,7 @@ set -Eeuo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
 source "${SCRIPT_DIR}/../utils/04-common.sh"
-source "${SCRIPT_DIR}/../utils/07-jenkins.sh"
+
 
 # ---------------------------------------------
 # Initialize Automation
@@ -129,6 +129,21 @@ EXPECTED_WEBHOOK_URL="${JENKINS_URL}${SONARQUBE_WEBHOOK_PATH}"
 log_info "Jenkins URL: ${JENKINS_URL}"
 log_info "SonarQube URL: ${SONARQUBE_PRIVATE_URL}"
 log_info "Expected webhook: ${EXPECTED_WEBHOOK_URL}"
+
+
+jenkins_api() {
+
+    local endpoint="$1"
+    shift
+
+    curl --fail --silent --show-error \
+        --connect-timeout 10 \
+        --max-time 60 \
+        --user "${JENKINS_USER}:${JENKINS_API_TOKEN}" \
+        "$@" \
+        "${JENKINS_URL%/}/${endpoint#/}"
+}
+
 
 # ---------------------------------------------
 # SonarQube API Wrapper
