@@ -10,7 +10,7 @@ wait_for_jenkins() {
     local jenkins_url="${1%/}"
     local max_attempts="${2:-60}"
 
-    require_commands curl
+    require_commands curl >&2 || return 1
 
     log_info "Waiting for Jenkins: ${jenkins_url}"
 
