@@ -16,7 +16,7 @@ source "${SCRIPT_DIR}/../utils/04-common.sh"
 
 init_common "53-validate-sonarqube"
 
-require_commands aws curl nslookup python3
+require_commands aws curl python3
 
 validate_aws_account
 
@@ -161,8 +161,6 @@ log_success "EC2 instance status: ${INSTANCE_STATUS}"
 
 log_info "Checking SonarQube DNS resolution"
 
-nslookup "${SONARQUBE_HOSTNAME}" \
-    || die "SonarQube DNS resolution failed"
 
 DNS_IPS="$(python3 -c '
 import socket
