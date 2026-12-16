@@ -13,6 +13,15 @@ echo "Checking Java version"
 
 java -version
 
+echo "Checking Trivy version"
+
+sudo -u jenkins -H bash -c \
+    'cd /var/lib/jenkins && trivy --version'
+
+echo "Checking Jenkins Docker access"
+
+sudo -u jenkins -H docker ps
+
 echo "Checking Jenkins home directory"
 
 [[ -d "${JENKINS_HOME}" ]] || {
