@@ -1,4 +1,3 @@
-
 #!/usr/bin/env bash
 
 # RoboShop Master Deployment Script
@@ -308,6 +307,20 @@ if active platform; then
         -n external-dns \
         deployment/external-dns \
         --tail=50
+
+    # Prometheus, Grafana and Alertmanager
+
+    step 60-monitoring.sh
+
+    check kubectl get pods -n monitoring -o wide
+
+    check kubectl get svc -n monitoring
+
+    check kubectl get pvc -n monitoring
+
+    check kubectl get ingress -n monitoring
+
+    check helm list -n monitoring
 
     # Infrastructure and platform validation
 

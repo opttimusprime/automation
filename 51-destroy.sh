@@ -41,6 +41,10 @@ case "${COMPONENT}" in
         TF_DIR="${TERRAFORM_ENV_ROOT}/platform/networking/${COMPONENT}"
         ;;
 
+    monitoring)
+        TF_DIR="${TERRAFORM_ENV_ROOT}/platform/observability/monitoring-prometheus"
+        ;;
+
     ebs-csi|storageclass)
         TF_DIR="${TERRAFORM_ENV_ROOT}/platform/storage/${COMPONENT}"
         ;;
@@ -62,6 +66,7 @@ case "${COMPONENT}" in
         echo ""
         echo "Examples:"
         echo "  bash 51-destroy.sh jenkins"
+        echo "  bash 51-destroy.sh monitoring"
         echo "  bash 51-destroy.sh eks"
         echo "  bash 51-destroy.sh vpc"
 
@@ -71,6 +76,22 @@ case "${COMPONENT}" in
 esac
 
 require_directory "${TF_DIR}"
+
+DESTROY_VARS=()
+
+if [[ "${COMPONENT}" == "monitoring" ]]; then
+    source "${SCRIPT_DIR}/config/02-dev.secrets.env"
+
+    [[ -n "${TF_VAR_grafana_admin_password:-}" ]] \
+        || die "Grafana admin password is not configured"
+
+    export TF_VAR_grafana_admin_password
+
+    DESTROY_VARS+=(
+        "-var=remote_state_bucket=${TF_STATE_BUCKET}"
+        "-var=aws_region=${AWS_REGION}"
+    )
+fi
 
 log_separator
 
@@ -107,6 +128,7 @@ terraform -chdir="${TF_DIR}" plan \
     -input=false \
     -lock-timeout="${TF_LOCK_TIMEOUT:-60s}" \
     -var="aws_account_id=${TARGET_AWS_ACCOUNT_ID}" \
+    "${DESTROY_VARS[@]}" \
     -out="${PLAN_FILE}"
 
 log_warn "Review the destruction plan carefully"
