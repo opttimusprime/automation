@@ -3,12 +3,13 @@
 set -Eeuo pipefail
 
 # ============================================================
-# EKS NODE GROUP SCALE DOWN
+# EKS AZ-SPECIFIC NODE GROUP SCALE DOWN
 # ============================================================
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
 source "${SCRIPT_DIR}/../utils/04-common.sh"
+source "${SCRIPT_DIR}/../utils/08-eks-scaling.sh"
 
 init_common "48-scale-down"
 
@@ -18,34 +19,68 @@ validate_aws_account
 
 : "${EKS_CLUSTER_NAME:?Configure EKS_CLUSTER_NAME}"
 
-WAIT_TIMEOUT=600
-POLL_INTERVAL=15
+validate_eks_scaling
+
+discover_eks_nodegroups
 
 # ============================================================
-# DISCOVER NODE GROUP
+# WAIT FOR WORKER INSTANCE TERMINATION
 # ============================================================
 
-if [[ -z "${EKS_NODEGROUP_NAME:-}" ]]; then
+wait_for_zero_instances() {
 
-    log_info "Discovering EKS node group"
+    local group="$1"
+    local asg
+    local instance_count
+    local desired
+    local deadline=$((SECONDS + EKS_WAIT_TIMEOUT))
 
-    NODEGROUPS="$(aws eks list-nodegroups \
+    asg="$(eks_aws describe-nodegroup \
         --cluster-name "${EKS_CLUSTER_NAME}" \
-        --profile "${AWS_PROFILE}" \
-        --region "${AWS_REGION}" \
-        --query 'nodegroups[]' \
-        --output text)"
+        --nodegroup-name "${group}" \
+        --query 'nodegroup.resources.autoScalingGroups[].name' \
+        --output text)" \
+        || die "Unable to discover Auto Scaling group"
 
-    read -r -a NODEGROUP_ARRAY <<< "${NODEGROUPS}"
+    [[ -n "${asg}" && "${asg}" != "None" &&
+       "${asg}" != *[[:space:]]* ]] \
+        || die "Expected exactly one Auto Scaling group for ${group}"
 
-    if [[ "${#NODEGROUP_ARRAY[@]}" -ne 1 ||
-          "${NODEGROUP_ARRAY[0]:-}" == "None" ]]; then
-        die "Expected exactly one node group. Configure EKS_NODEGROUP_NAME explicitly."
-    fi
+    while true; do
 
-    EKS_NODEGROUP_NAME="${NODEGROUP_ARRAY[0]}"
+        instance_count="$(aws autoscaling describe-auto-scaling-groups \
+            --auto-scaling-group-names "${asg}" \
+            --profile "${AWS_PROFILE}" \
+            --region "${AWS_REGION}" \
+            --query 'AutoScalingGroups[0].length(Instances)' \
+            --output text)" \
+            || die "Unable to verify worker instances"
 
-fi
+        desired="$(eks_aws describe-nodegroup \
+            --cluster-name "${EKS_CLUSTER_NAME}" \
+            --nodegroup-name "${group}" \
+            --query 'nodegroup.scalingConfig.desiredSize' \
+            --output text)" \
+            || die "Unable to verify desired capacity"
+
+        log_info "${group}: desired=${desired}, instances=${instance_count}"
+
+        if [[ "${desired}" == "0" &&
+              "${instance_count}" == "0" ]]; then
+
+            log_success "${group}: zero worker instances"
+
+            return 0
+
+        fi
+
+        (( SECONDS < deadline )) \
+            || die "Timed out waiting for ${group} to scale down"
+
+        sleep "${EKS_POLL_INTERVAL}"
+
+    done
+}
 
 # ============================================================
 # DISPLAY CONFIGURATION
@@ -54,14 +89,18 @@ fi
 log_separator
 
 log_info "EKS cluster: ${EKS_CLUSTER_NAME}"
-log_info "Node group: ${EKS_NODEGROUP_NAME}"
 log_info "AWS region: ${AWS_REGION}"
-log_info "Minimum nodes: 0"
-log_info "Desired nodes: 0"
+
+log_info "AZ-A: ${NODEGROUP_A} -> 0 nodes"
+log_info "AZ-B: ${NODEGROUP_B} -> 0 nodes"
 
 log_separator
 
+show_eks_nodegroup "${NODEGROUP_A}"
+show_eks_nodegroup "${NODEGROUP_B}"
+
 log_warn "Scaling down will interrupt application availability"
+log_warn "All EKS worker nodes will be terminated"
 
 read -r -p "Type SCALE-DOWN to continue: " confirmation
 
@@ -69,77 +108,34 @@ read -r -p "Type SCALE-DOWN to continue: " confirmation
     || die "Scale-down cancelled"
 
 # ============================================================
-# SCALE DOWN NODE GROUP
+# SCALE DOWN BOTH NODE GROUPS
 # ============================================================
 
-log_info "Scaling EKS worker nodes down to zero"
+scale_eks_nodegroup "${NODEGROUP_A}" 0
 
-UPDATE_ID="$(aws eks update-nodegroup-config \
-    --cluster-name "${EKS_CLUSTER_NAME}" \
-    --nodegroup-name "${EKS_NODEGROUP_NAME}" \
-    --scaling-config minSize=0,desiredSize=0 \
-    --profile "${AWS_PROFILE}" \
-    --region "${AWS_REGION}" \
-    --query 'update.id' \
-    --output text)"
-
-log_info "EKS update ID: ${UPDATE_ID}"
+scale_eks_nodegroup "${NODEGROUP_B}" 0
 
 # ============================================================
-# WAIT FOR NODE GROUP UPDATE
+# VERIFY WORKER INSTANCE TERMINATION
 # ============================================================
 
-log_info "Waiting for node group update"
+wait_for_zero_instances "${NODEGROUP_A}"
 
-DEADLINE=$((SECONDS + WAIT_TIMEOUT))
-
-while true; do
-
-    UPDATE_STATUS="$(aws eks describe-update \
-        --name "${EKS_CLUSTER_NAME}" \
-        --nodegroup-name "${EKS_NODEGROUP_NAME}" \
-        --update-id "${UPDATE_ID}" \
-        --profile "${AWS_PROFILE}" \
-        --region "${AWS_REGION}" \
-        --query 'update.status' \
-        --output text)"
-
-    log_info "Update status: ${UPDATE_STATUS}"
-
-    case "${UPDATE_STATUS}" in
-
-        Successful)
-            break
-            ;;
-
-        Failed|Cancelled)
-            die "EKS node group update ${UPDATE_STATUS}"
-            ;;
-
-    esac
-
-    if (( SECONDS >= DEADLINE )); then
-        die "Timed out waiting for EKS node group update"
-    fi
-
-    sleep "${POLL_INTERVAL}"
-
-done
+wait_for_zero_instances "${NODEGROUP_B}"
 
 # ============================================================
-# VERIFY SCALING CONFIGURATION
+# FINAL VERIFICATION
 # ============================================================
 
 log_separator
 
-aws eks describe-nodegroup \
-    --cluster-name "${EKS_CLUSTER_NAME}" \
-    --nodegroup-name "${EKS_NODEGROUP_NAME}" \
-    --profile "${AWS_PROFILE}" \
-    --region "${AWS_REGION}" \
-    --query 'nodegroup.scalingConfig' \
-    --output table
+show_eks_nodegroup "${NODEGROUP_A}"
 
-log_success "EKS node group scale-down configuration completed"
+show_eks_nodegroup "${NODEGROUP_B}"
+
+log_separator
+
+log_success "Both EKS node groups scaled down to zero"
+log_success "No worker instances remain in either Auto Scaling group"
 
 log_separator
